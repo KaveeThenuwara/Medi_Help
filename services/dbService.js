@@ -41,10 +41,43 @@ const saveMockData = async (key, data) => {
 };
 
 const mockDb = {
-  registerUser: async (uid, name, email, phone) => {
+  registerUser: async (uid, name, email, phone, role = 'patient', specialization = '', hospital = '') => {
     const users = await getMockData(MOCK_USERS_KEY, {});
-    users[uid] = { uid, name, email, phone, createdAt: new Date().toISOString() };
+    users[uid] = { 
+      uid, 
+      name, 
+      email, 
+      phone, 
+      role, 
+      specialization: role === 'doctor' ? specialization : '',
+      hospital: role === 'doctor' ? hospital : '',
+      createdAt: new Date().toISOString() 
+    };
     await saveMockData(MOCK_USERS_KEY, users);
+
+    // If role is doctor, also add to mock doctors list so they are bookable!
+    if (role === 'doctor') {
+      const doctors = await getMockData(MOCK_DOCTORS_KEY, []);
+      const newDoc = {
+        id: uid,
+        name: `Dr. ${name}`,
+        specialization,
+        hospital,
+        experience: "1 Year",
+        availableDays: ["Monday", "Wednesday", "Friday"],
+        availableTime: "09:00 AM - 01:00 PM",
+        fee: 2000,
+        image: "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&q=80&w=300",
+        available: true,
+        rating: 5.0,
+        reviews: 0
+      };
+      if (!doctors.some(d => d.id === uid)) {
+        doctors.push(newDoc);
+        await saveMockData(MOCK_DOCTORS_KEY, doctors);
+      }
+    }
+
     return users[uid];
   },
 
@@ -98,11 +131,14 @@ const mockDb = {
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   },
 
-  createAppointment: async (userId, doctorId, doctorName, doctorSpecialization, doctorImage, date, time) => {
+  createAppointment: async (userId, patientName, patientPhone, patientEmail, doctorId, doctorName, doctorSpecialization, doctorImage, date, time) => {
     const appointments = await getMockData(MOCK_APPOINTMENTS_KEY, []);
     const newApp = {
       id: `app_${Date.now()}`,
       userId,
+      patientName,
+      patientPhone,
+      patientEmail,
       doctorId,
       doctorName,
       doctorSpecialization,
@@ -145,16 +181,65 @@ const mockDb = {
       return appointments[idx];
     }
     throw new Error("Appointment not found in mock database.");
+  },
+
+  getDoctorAppointments: async (doctorId) => {
+    const appointments = await getMockData(MOCK_APPOINTMENTS_KEY, []);
+    return appointments
+      .filter(app => app.doctorId === doctorId)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  },
+
+  updateAppointmentStatus: async (appointmentId, status) => {
+    const appointments = await getMockData(MOCK_APPOINTMENTS_KEY, []);
+    const idx = appointments.findIndex(app => app.id === appointmentId);
+    if (idx !== -1) {
+      appointments[idx] = {
+        ...appointments[idx],
+        status: status
+      };
+      await saveMockData(MOCK_APPOINTMENTS_KEY, appointments);
+      return appointments[idx];
+    }
+    throw new Error("Appointment not found in mock database.");
   }
 };
 
 // --- REAL FIRESTORE IMPLEMENTATION ---
 
 const realDb = {
-  registerUser: async (uid, name, email, phone) => {
+  registerUser: async (uid, name, email, phone, role = 'patient', specialization = '', hospital = '') => {
     const userRef = doc(db, 'users', uid);
-    const userData = { name, email, phone, createdAt: new Date().toISOString() };
+    const userData = { 
+      name, 
+      email, 
+      phone, 
+      role, 
+      specialization: role === 'doctor' ? specialization : '',
+      hospital: role === 'doctor' ? hospital : '',
+      createdAt: new Date().toISOString() 
+    };
     await setDoc(userRef, userData);
+
+    // If role is doctor, add them to the 'doctors' collection
+    if (role === 'doctor') {
+      const docRef = doc(db, 'doctors', uid);
+      const doctorData = {
+        name: `Dr. ${name}`,
+        specialization,
+        hospital,
+        experience: "1 Year",
+        availableDays: ["Monday", "Wednesday", "Friday"],
+        availableTime: "09:00 AM - 01:00 PM",
+        fee: 2000,
+        image: "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&q=80&w=300",
+        available: true,
+        rating: 5.0,
+        reviews: 0
+      };
+      await setDoc(docRef, doctorData);
+    }
+
     return { uid, ...userData };
   },
 
@@ -223,10 +308,13 @@ const realDb = {
     return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   },
 
-  createAppointment: async (userId, doctorId, doctorName, doctorSpecialization, doctorImage, date, time) => {
+  createAppointment: async (userId, patientName, patientPhone, patientEmail, doctorId, doctorName, doctorSpecialization, doctorImage, date, time) => {
     const appointmentsRef = collection(db, 'appointments');
     const newApp = {
       userId,
+      patientName,
+      patientPhone,
+      patientEmail,
       doctorId,
       doctorName,
       doctorSpecialization,
@@ -256,6 +344,27 @@ const realDb = {
     await updateDoc(appRef, {
       status: "Cancelled"
     });
+    const docSnap = await getDoc(appRef);
+    return { id: appointmentId, ...docSnap.data() };
+  },
+
+  getDoctorAppointments: async (doctorId) => {
+    const appointmentsRef = collection(db, 'appointments');
+    const q = query(
+      appointmentsRef, 
+      where('doctorId', '==', doctorId)
+    );
+    const snapshot = await getDocs(q);
+    const list = snapshot.docs.map(docSnap => ({
+      id: docSnap.id,
+      ...docSnap.data()
+    }));
+    return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  },
+
+  updateAppointmentStatus: async (appointmentId, status) => {
+    const appRef = doc(db, 'appointments', appointmentId);
+    await updateDoc(appRef, { status });
     const docSnap = await getDoc(appRef);
     return { id: appointmentId, ...docSnap.data() };
   }

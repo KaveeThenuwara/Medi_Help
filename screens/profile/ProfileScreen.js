@@ -8,7 +8,8 @@ import {
   Pressable, 
   SafeAreaView, 
   Alert,
-  Image
+  Image,
+  Platform
 } from 'react-native';
 import { Formik } from 'formik';
 import * as Yup from 'yup';
@@ -64,31 +65,46 @@ export const ProfileScreen = ({ navigation }) => {
     const res = await updateProfile(values.name, values.phone);
     setSubmitting(false);
     if (res.success) {
-      Alert.alert("Success", "Profile updated successfully!");
+      if (Platform.OS === 'web') {
+        window.alert("Profile updated successfully!");
+      } else {
+        Alert.alert("Success", "Profile updated successfully!");
+      }
       setIsEditing(false);
     } else {
-      Alert.alert("Error", res.error || "Failed to update profile.");
+      if (Platform.OS === 'web') {
+        window.alert(res.error || "Failed to update profile.");
+      } else {
+        Alert.alert("Error", res.error || "Failed to update profile.");
+      }
     }
   };
 
   const handleLogout = () => {
-    Alert.alert(
-      "Logout",
-      "Are you sure you want to logout?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Logout", 
-          style: "destructive", 
-          onPress: async () => {
-            const res = await logout();
-            if (!res.success) {
-              Alert.alert("Error", res.error || "Failed to logout.");
-            }
-          } 
-        }
-      ]
-    );
+    if (Platform.OS === 'web') {
+      const confirmLogout = window.confirm("Are you sure you want to logout?");
+      if (confirmLogout) {
+        logout().catch(e => window.alert(e.message));
+      }
+    } else {
+      Alert.alert(
+        "Logout",
+        "Are you sure you want to logout?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { 
+            text: "Logout", 
+            style: "destructive", 
+            onPress: async () => {
+              const res = await logout();
+              if (!res.success) {
+                Alert.alert("Error", res.error || "Failed to logout.");
+              }
+            } 
+          }
+        ]
+      );
+    }
   };
 
   if (!userData) return <Loader message="Loading profile..." fullScreen />;

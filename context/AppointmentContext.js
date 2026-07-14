@@ -5,7 +5,7 @@ import { dbService } from '../services/dbService';
 export const AppointmentContext = createContext();
 
 export const AppointmentProvider = ({ children }) => {
-  const { user } = useContext(AuthContext);
+  const { user, userData } = useContext(AuthContext);
   const [appointments, setAppointments] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -13,20 +13,26 @@ export const AppointmentProvider = ({ children }) => {
   // Automatically fetch appointments and favorites when user logs in
   useEffect(() => {
     if (user && user.uid) {
-      loadUserData();
+      if (userData) {
+        loadUserData();
+      }
     } else {
       setAppointments([]);
       setFavorites([]);
     }
-  }, [user]);
+  }, [user, userData]);
 
   const loadUserData = async () => {
     setLoading(true);
     try {
-      await Promise.all([
-        fetchAppointments(),
-        fetchFavorites()
-      ]);
+      if (userData?.role === 'doctor') {
+        await fetchDoctorAppointments();
+      } else {
+        await Promise.all([
+          fetchAppointments(),
+          fetchFavorites()
+        ]);
+      }
     } catch (e) {
       console.error("Error loading appointment/favorites user data:", e);
     } finally {
@@ -41,6 +47,16 @@ export const AppointmentProvider = ({ children }) => {
       setAppointments(data);
     } catch (e) {
       console.error("Failed to fetch appointments:", e);
+    }
+  };
+
+  const fetchDoctorAppointments = async () => {
+    if (!user || !user.uid) return;
+    try {
+      const data = await dbService.getDoctorAppointments(user.uid);
+      setAppointments(data);
+    } catch (e) {
+      console.error("Failed to fetch doctor appointments:", e);
     }
   };
 
@@ -60,6 +76,9 @@ export const AppointmentProvider = ({ children }) => {
     try {
       const newApp = await dbService.createAppointment(
         user.uid,
+        userData?.name || 'Patient',
+        userData?.phone || '',
+        userData?.email || '',
         doctorId,
         doctorName,
         doctorSpecialization,
@@ -111,6 +130,23 @@ export const AppointmentProvider = ({ children }) => {
     }
   };
 
+  const updateAppointmentStatus = async (appointmentId, status) => {
+    if (!user || !user.uid) return { success: false, error: "Authentication required" };
+    setLoading(true);
+    try {
+      const updated = await dbService.updateAppointmentStatus(appointmentId, status);
+      setAppointments(prev => 
+        prev.map(app => app.id === appointmentId ? updated : app)
+      );
+      return { success: true, appointment: updated };
+    } catch (e) {
+      console.error("Failed to update appointment status:", e);
+      return { success: false, error: e.message };
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const toggleFavorite = async (doctorId) => {
     if (!user || !user.uid) return;
     try {
@@ -131,9 +167,11 @@ export const AppointmentProvider = ({ children }) => {
       favorites,
       loading,
       fetchAppointments,
+      fetchDoctorAppointments,
       bookAppointment,
       updateAppointment,
       cancelAppointment,
+      updateAppointmentStatus,
       toggleFavorite,
       isFavorite,
       refreshData: loadUserData

@@ -30,11 +30,26 @@ export const AuthProvider = ({ children }) => {
             // Load custom profile data from Firestore
             const data = await dbService.getUser(firebaseUser.uid);
             setUser(firebaseUser);
-            setUserData(data);
+            if (data) {
+              setUserData(data);
+            } else {
+              // Fallback if Firestore document is missing
+              setUserData({ 
+                name: firebaseUser.email ? firebaseUser.email.split('@')[0] : 'User', 
+                email: firebaseUser.email || '', 
+                phone: '',
+                role: 'patient'
+              });
+            }
           } catch (e) {
             console.error("Error loading user profile from Firestore:", e);
             setUser(firebaseUser);
-            setUserData({ name: firebaseUser.email.split('@')[0], email: firebaseUser.email, phone: '' });
+            setUserData({ 
+              name: firebaseUser.email ? firebaseUser.email.split('@')[0] : 'User', 
+              email: firebaseUser.email || '', 
+              phone: '',
+              role: 'patient'
+            });
           }
         } else {
           setUser(null);
@@ -119,13 +134,13 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (email, password, name, phone) => {
+  const register = async (email, password, name, phone, role = 'patient', specialization = '', hospital = '') => {
     setLoading(true);
     try {
       if (isFirebaseConfigured) {
         // Real Registration
         const credential = await fbCreateUser(auth, email, password);
-        const data = await dbService.registerUser(credential.user.uid, name, email, phone);
+        const data = await dbService.registerUser(credential.user.uid, name, email, phone, role, specialization, hospital);
         setUser(credential.user);
         setUserData(data);
         return { success: true };
@@ -144,7 +159,7 @@ export const AuthProvider = ({ children }) => {
         }
 
         const mockUid = `mock_user_${Date.now()}`;
-        const data = await dbService.registerUser(mockUid, name, email, phone);
+        const data = await dbService.registerUser(mockUid, name, email, phone, role, specialization, hospital);
         await AsyncStorage.setItem(CURRENT_USER_SESSION_KEY, mockUid);
         setUser({ uid: mockUid, email });
         setUserData(data);

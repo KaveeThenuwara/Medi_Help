@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import AuthNavigator from './AuthNavigator';
 import TabNavigator from './TabNavigator';
+import DoctorTabNavigator from './DoctorTabNavigator';
 import DoctorDetailsScreen from '../screens/home/DoctorDetailsScreen';
 import BookAppointmentScreen from '../screens/home/BookAppointmentScreen';
 import EditAppointmentScreen from '../screens/appointments/EditAppointmentScreen';
@@ -13,7 +14,7 @@ import Loader from '../components/Loader';
 const Stack = createNativeStackNavigator();
 
 export const AppNavigator = () => {
-  const { user, loading } = useAuth();
+  const { user, userData, loading } = useAuth();
   const { theme } = useTheme();
 
   if (loading) {
@@ -26,7 +27,11 @@ export const AppNavigator = () => {
         {user ? (
           // Authenticated Application Stack
           <>
-            <Stack.Screen name="MainTabs" component={TabNavigator} />
+            {userData?.role === 'doctor' ? (
+              <Stack.Screen name="DoctorTabs" component={DoctorTabNavigator} />
+            ) : (
+              <Stack.Screen name="MainTabs" component={TabNavigator} />
+            )}
             <Stack.Screen 
               name="DoctorDetails" 
               component={DoctorDetailsScreen} 
